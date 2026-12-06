@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 
 from app.core.errors import register_exception_handlers
-from app.routers import auth, health, rooms
+from app.routers import auth, health, reservations, rooms
 
 app = FastAPI(title="Reserva de Salas")
 
