@@ -40,3 +40,11 @@ def admin_headers(client, Session):
         db.commit()
     r = client.post("/api/login", json={"email": "admin@teste.com", "password": "admin123"})
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+@pytest.fixture()
+def user_headers(client, Session):
+    with Session() as db:
+        db.add(User(name="Usuário", email="user@teste.com", password_hash=hash_password("user123"), role="user"))
+        db.commit()
+    r = client.post("/api/login", json={"email": "user@teste.com", "password": "user123"})
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
