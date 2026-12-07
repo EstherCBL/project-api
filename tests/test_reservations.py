@@ -67,3 +67,74 @@ def test_cancel_reservation(client, Session, user_headers):
 def test_cancel_nonexistent_reservation_returns_404(client, user_headers):
     r = client.delete("/api/reservations/9999", headers=user_headers)
     assert r.status_code == 404
+
+
+def test_cancel_reservation_of_other_user_returns_403(client, Session, user_headers):
+    with Session() as db:
+        other = _create_user(db, email="outro@teste.com", name="Outro")
+        room = _create_room(db)
+        reservation_id = _create_reservation(db, room.id, other.id, datetime(2026, 12, 10, 9, 0)).id
+
+    r = client.delete(f"/api/reservations/{reservation_id}", headers=user_headers)
+    assert r.status_code == 403
+
+
+def test_admin_cancels_reservation_of_other_user(client, Session, admin_headers):
+    with Session() as db:
+        other = _create_user(db, email="outro@teste.com", name="Outro")
+        room = _create_room(db)
+        reservation_id = _create_reservation(db, room.id, other.id, datetime(2026, 12, 10, 9, 0)).id
+
+    r = client.delete(f"/api/reservations/{reservation_id}", headers=admin_headers)
+    assert r.status_code == 204
+
+
+AMANHA = (datetime.now() + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
+
+
+def _nova_reserva(room_id, start, horas=1):
+    return {"room_id": room_id, "start": start.isoformat(), "end": (start + timedelta(hours=horas)).isoformat(), "reason": "Aula"}
+
+
+def test_create_reservation(client, Session, user_headers):
+    with Session() as db:
+        room_id = _create_room(db).id
+
+    r = client.post("/api/reservations", json=_nova_reserva(room_id, AMANHA), headers=user_headers)
+    assert r.status_code == 201
+    assert r.json()["room_id"] == room_id
+
+
+def test_create_conflicting_reservation_returns_409(client, Session, user_headers):
+    with Session() as db:
+        room_id = _create_room(db).id
+
+    client.post("/api/reservations", json=_nova_reserva(room_id, AMANHA, horas=2), headers=user_headers)
+    r = client.post("/api/reservations", json=_nova_reserva(room_id, AMANHA + timedelta(hours=1)), headers=user_headers)
+    assert r.status_code == 409
+
+    # começar exatamente quando a outra termina não é conflito
+    r = client.post("/api/reservations", json=_nova_reserva(room_id, AMANHA + timedelta(hours=2)), headers=user_headers)
+    assert r.status_code == 201
+
+
+def test_create_reservation_end_before_start_returns_422(client, Session, user_headers):
+    with Session() as db:
+        room_id = _create_room(db).id
+
+    r = client.post("/api/reservations", json=_nova_reserva(room_id, AMANHA, horas=-1), headers=user_headers)
+    assert r.status_code == 422
+    assert r.json()["status"] == 422
+
+
+def test_create_reservation_in_the_past_returns_422(client, Session, user_headers):
+    with Session() as db:
+        room_id = _create_room(db).id
+
+    r = client.post("/api/reservations", json=_nova_reserva(room_id, datetime.now() - timedelta(days=1)), headers=user_headers)
+    assert r.status_code == 422
+
+
+def test_create_reservation_for_missing_room_returns_404(client, user_headers):
+    r = client.post("/api/reservations", json=_nova_reserva(999, AMANHA), headers=user_headers)
+    assert r.status_code == 404

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import decode_access_token
 from app.database import get_db
+from app.models.reservation import Reservation
 from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/token", auto_error=False)
@@ -30,3 +31,16 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
     if user.role != "admin":
         raise HTTPException(403, "Acesso restrito a administradores.")
     return user
+
+
+def reserva_do_dono_ou_admin(
+    reservation_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Reservation:
+    reservation = db.get(Reservation, reservation_id)
+    if not reservation:
+        raise HTTPException(404, "Reserva não encontrada.")
+    if reservation.user_id != user.id and user.role != "admin":
+        raise HTTPException(403, "Só o dono da reserva ou um admin pode cancelá-la.")
+    return reservation
