@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
@@ -41,6 +43,11 @@ def reserva_do_dono_ou_admin(
     reservation = db.get(Reservation, reservation_id)
     if not reservation:
         raise HTTPException(404, "Reserva não encontrada.")
-    if reservation.user_id != user.id and user.role != "admin":
+    if user.role == "admin":
+        return reservation
+    if reservation.user_id != user.id:
         raise HTTPException(403, "Só o dono da reserva ou um admin pode cancelá-la.")
+    # depois que a reserva começa, o dono não cancela mais: só um admin
+    if reservation.start <= datetime.now():
+        raise HTTPException(403, "Só um admin pode cancelar uma reserva que já começou.")
     return reservation

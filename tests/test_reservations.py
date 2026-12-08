@@ -54,7 +54,7 @@ def test_list_my_reservations_returns_only_own_reservations(client, Session, use
     assert body["items"][0]["reason"] == "Reunião 1"
 
 def test_cancel_reservation(client, Session, user_headers):
-    start = datetime(2026, 12, 10, 14, 0)
+    start = datetime.now() + timedelta(days=1)
     with Session() as db:
         user = db.query(User).filter_by(email="user@teste.com").first()
         room = _create_room(db, name="Sala B", capacity=8, location="Bloco 2")
@@ -63,6 +63,10 @@ def test_cancel_reservation(client, Session, user_headers):
 
     r = client.delete(f"/api/reservations/{reservation_id}", headers=user_headers)
     assert r.status_code == 204
+
+def test_cancel_reservation_requires_auth(client):
+    r = client.delete("/api/reservations/1")
+    assert r.status_code == 401
 
 def test_cancel_nonexistent_reservation_returns_404(client, user_headers):
     r = client.delete("/api/reservations/9999", headers=user_headers)
@@ -73,10 +77,45 @@ def test_cancel_reservation_of_other_user_returns_403(client, Session, user_head
     with Session() as db:
         other = _create_user(db, email="outro@teste.com", name="Outro")
         room = _create_room(db)
-        reservation_id = _create_reservation(db, room.id, other.id, datetime(2026, 12, 10, 9, 0)).id
+        reservation_id = _create_reservation(db, room.id, other.id, datetime.now() + timedelta(days=1)).id
 
     r = client.delete(f"/api/reservations/{reservation_id}", headers=user_headers)
     assert r.status_code == 403
+
+    # a reserva continua lá
+    with Session() as db:
+        assert db.get(Reservation, reservation_id) is not None
+
+
+def test_user_cannot_cancel_reservation_already_started(client, Session, user_headers):
+    with Session() as db:
+        user = db.query(User).filter_by(email="user@teste.com").first()
+        room = _create_room(db)
+        reservation_id = _create_reservation(db, room.id, user.id, datetime.now() - timedelta(minutes=30)).id
+
+    r = client.delete(f"/api/reservations/{reservation_id}", headers=user_headers)
+    assert r.status_code == 403
+    assert r.json()["message"] == "Só um admin pode cancelar uma reserva que já começou."
+
+
+def test_user_cannot_cancel_past_reservation(client, Session, user_headers):
+    with Session() as db:
+        user = db.query(User).filter_by(email="user@teste.com").first()
+        room = _create_room(db)
+        reservation_id = _create_reservation(db, room.id, user.id, datetime.now() - timedelta(days=1)).id
+
+    r = client.delete(f"/api/reservations/{reservation_id}", headers=user_headers)
+    assert r.status_code == 403
+
+
+def test_admin_cancels_reservation_already_started(client, Session, admin_headers):
+    with Session() as db:
+        other = _create_user(db, email="outro@teste.com", name="Outro")
+        room = _create_room(db)
+        reservation_id = _create_reservation(db, room.id, other.id, datetime.now() - timedelta(minutes=30)).id
+
+    r = client.delete(f"/api/reservations/{reservation_id}", headers=admin_headers)
+    assert r.status_code == 204
 
 
 def test_admin_cancels_reservation_of_other_user(client, Session, admin_headers):
