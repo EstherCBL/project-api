@@ -43,7 +43,10 @@ python -m app.seed
 
 O email e a senha do admin vêm de `ADMIN_EMAIL` e `ADMIN_PASSWORD` no `.env`. Rodar de novo não duplica nada.
 
-## TODO
+## Cancelamento de reservas
 
-- reservas (não deixar reservar horário que já está ocupado)
-- cancelamento de reserva só pelo dono ou admin
+`DELETE /api/reservations/{id}` exige login.
+
+- O dono pode cancelar a própria reserva enquanto ela não começou.
+- O admin pode cancelar qualquer reserva, a qualquer momento.
+- Qualquer outro caso devolve 403. Reserva inexistente devolve 404.
