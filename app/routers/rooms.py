@@ -19,8 +19,13 @@ def buscar_sala(db: Session, room_id: int) -> Room:
 @router.get("", response_model=RoomPage)
 def list_rooms(page: int = Query(1, ge=1), size: int = Query(10, ge=1, le=100), db: Session = Depends(get_db)):
     total = db.query(Room).count()
-    rooms = db.query(Room).offset((page - 1) * size).limit(size).all()
+    rooms = db.query(Room).order_by(Room.id).offset((page - 1) * size).limit(size).all()
     return {"items": rooms, "total": total, "page": page, "size": size}
+
+
+@router.get("/{room_id}", response_model=RoomOut)
+def get_room(room_id: int, db: Session = Depends(get_db)):
+    return buscar_sala(db, room_id)
 
 
 @router.post("", response_model=RoomOut, status_code=201, dependencies=[Depends(require_admin)])

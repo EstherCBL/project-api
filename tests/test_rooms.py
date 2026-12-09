@@ -33,6 +33,19 @@ def test_listar_salas(client, admin_headers):
     assert body["page"] == 1
 
 
+def test_buscar_sala_por_id(client, admin_headers):
+    sala = criar_sala(client, admin_headers)
+    r = client.get(f"/api/rooms/{sala['id']}")
+    assert r.status_code == 200
+    assert r.json() == sala
+
+
+def test_buscar_sala_inexistente(client):
+    r = client.get("/api/rooms/999")
+    assert r.status_code == 404
+    assert r.json() == {"status": 404, "message": "Sala não encontrada."}
+
+
 def test_editar_capacidade(client, admin_headers):
     sala = criar_sala(client, admin_headers)
     r = client.put(f"/api/rooms/{sala['id']}", json={**SALA, "capacity": 50}, headers=admin_headers)

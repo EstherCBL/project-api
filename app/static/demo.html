@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demonstração da API de Reserva de Salas</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2433; --muted:#667085; --line:#e3e6ec;
+          --ok:#127a3d; --okbg:#e6f6ec; --warn:#9a5b00; --warnbg:#fff3dc; --bad:#b42318; --badbg:#fdeceb; --accent:#2f5bea; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 28px; background:var(--card); border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0; }
+  header p { margin:0; color:var(--muted); }
+  .spacer { flex:1; }
+  main { display:grid; grid-template-columns:340px 1fr; gap:20px; padding:20px 28px; align-items:start; }
+  @media (max-width:860px){ main{ grid-template-columns:1fr; } }
+  section.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:14px 0 8px; }
+  h2:first-child { margin-top:0; }
+  button { font:inherit; cursor:pointer; border:1px solid var(--line); background:#fff; border-radius:8px; padding:7px 10px; text-align:left; width:100%; margin-bottom:6px; display:flex; justify-content:space-between; gap:8px; }
+  button:hover:not(:disabled) { border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:wait; }
+  button .tag { font-size:12px; font-weight:600; color:var(--muted); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); justify-content:center; font-weight:600; width:auto; margin:0; padding:9px 16px; }
+  button.ghost { width:auto; margin:0; padding:9px 16px; }
+  #log { display:flex; flex-direction:column; gap:12px; }
+  .empty { color:var(--muted); padding:30px 10px; text-align:center; }
+  .entry { background:var(--card); border:1px solid var(--line); border-left-width:5px; border-radius:10px; padding:12px 14px; }
+  .entry.s2 { border-left-color:var(--ok); } .entry.s4 { border-left-color:#e0a100; } .entry.s5 { border-left-color:var(--bad); }
+  .entry-head { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .entry-title { font-weight:600; }
+  .badge { font-weight:700; font-size:13px; padding:2px 9px; border-radius:99px; }
+  .s2 .badge { background:var(--okbg); color:var(--ok); } .s4 .badge { background:var(--warnbg); color:var(--warn); } .s5 .badge { background:var(--badbg); color:var(--bad); }
+  .check { margin-left:auto; font-size:13px; font-weight:600; }
+  .check.pass { color:var(--ok); } .check.fail { color:var(--bad); }
+  .line { font-family:ui-monospace,Consolas,monospace; font-size:13px; color:var(--muted); margin:6px 0 4px; word-break:break-all; }
+  pre { margin:0 0 6px; padding:9px 11px; background:#0f1623; color:#e6edf7; border-radius:8px; font:12.5px/1.5 ui-monospace,Consolas,monospace; overflow:auto; white-space:pre-wrap; word-break:break-word; }
+  .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:6px 0 3px; }
+  label { font-size:13px; color:var(--muted); display:block; margin-bottom:8px; }
+  input { font:inherit; width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; margin-top:2px; }
+  .summary { font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Demonstração da API de Reserva de Salas</h1>
+    <p>Cada botão faz a requisição de verdade e mostra a resposta, como no terminal.</p>
+  </div>
+  <div class="spacer"></div>
+  <span class="summary" id="summary"></span>
+  <button class="primary" id="runAll">▶ Rodar tudo</button>
+  <button class="ghost" id="clear">Limpar tela</button>
+</header>
+<main>
+  <section class="card" id="menu"></section>
+  <div id="log"><div class="empty">Clique em um botão ao lado para ver a requisição e a resposta.</div></div>
+</main>
+
+<script>
+const API = "/api";
+const state = { adminEmail: "admin@reservas.com", adminPassword: "mudar-isso",
+                userPassword: "senha123", userEmail: null, tokenUser: null, tokenAdmin: null, roomId: null };
+
+// ---------- infraestrutura ----------
+function fmtJson(v) { return typeof v === "string" ? v : JSON.stringify(v, null, 2); }
+
+function addEntry(titulo, method, path, reqBody, auth, resp, expected) {
+  const log = document.getElementById("log");
+  const vazio = log.querySelector(".empty"); if (vazio) vazio.remove();
+  const classe = "s" + String(resp.status)[0];
+  const passou = expected === undefined ? null : resp.status === expected;
+
+  const el = document.createElement("div"); el.className = "entry " + classe;
+  const head = document.createElement("div"); head.className = "entry-head";
+  const t = document.createElement("span"); t.className = "entry-title"; t.textContent = titulo;
+  const b = document.createElement("span"); b.className = "badge"; b.textContent = resp.status + " " + resp.statusText;
+  head.append(t, b);
+  if (passou !== null) {
+    const c = document.createElement("span"); c.className = "check " + (passou ? "pass" : "fail");
+    c.textContent = passou ? "✓ esperado " + expected : "✗ esperado " + expected;
+    head.append(c);
+  }
+  el.append(head);
+
+  const line = document.createElement("div"); line.className = "line";
+  line.textContent = method + " " + path + (auth ? "   (Authorization: Bearer " + auth.slice(0, 12) + "…)" : "   (sem token)");
+  el.append(line);
+
+  if (reqBody !== undefined) {
+    const l = document.createElement("div"); l.className = "lbl"; l.textContent = "Requisição";
+    const p = document.createElement("pre"); p.textContent = fmtJson(reqBody); el.append(l, p);
+  }
+  const l2 = document.createElement("div"); l2.className = "lbl"; l2.textContent = "Resposta";
+  const p2 = document.createElement("pre"); p2.textContent = resp.body === null ? "(sem corpo)" : fmtJson(resp.body);
+  el.append(l2, p2);
+  log.prepend(el);
+  return passou;
+}
+
+async function call(method, path, { body, token } = {}) {
+  const headers = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers["Authorization"] = "Bearer " + token;
+  const r = await fetch(API + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const txt = await r.text();
+  let parsed = null; if (txt) { try { parsed = JSON.parse(txt); } catch { parsed = txt; } }
+  return { status: r.status, statusText: r.statusText, body: parsed };
+}
+
+// executa e mostra na tela
+async function req(titulo, method, path, opts = {}, expected) {
+  const resp = await call(method, path, opts);
+  const passou = addEntry(titulo, method, API + path, opts.body, opts.token, resp, expected);
+  return { resp, passou };
+}
+
+// executa sem mostrar (preparação de cenário)
+async function quiet(method, path, opts) { return call(method, path, opts); }
+
+// ---------- preparação ----------
+function dataFutura() {
+  const d = new Date(); d.setDate(d.getDate() + 2 + Math.floor(Math.random() * 300)); d.setHours(8 + Math.floor(Math.random() * 10), 0, 0, 0);
+  const f = new Date(d.getTime() + 3600e3), p = n => String(n).padStart(2, "0");
+  const iso = x => `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}T${p(x.getHours())}:00:00`;
+  return { start: iso(d), end: iso(f) };
+}
+
+async function preparar() {
+  if (!state.userEmail) {
+    state.userEmail = "aluno" + Date.now() + "@exemplo.com";
+    await quiet("POST", "/register", { body: { name: "Aluno Demo", email: state.userEmail, password: state.userPassword } });
+  }
+  if (!state.tokenUser) {
+    const r = await quiet("POST", "/login", { body: { email: state.userEmail, password: state.userPassword } });
+    state.tokenUser = r.body && r.body.access_token;
+  }
+  if (!state.tokenAdmin) {
+    const r = await quiet("POST", "/login", { body: { email: state.adminEmail, password: state.adminPassword } });
+    state.tokenAdmin = r.body && r.body.access_token;
+    if (!state.tokenAdmin) throw new Error("Não consegui logar como admin. Rodou `python -m app.seed`? Confira e-mail e senha do admin no painel.");
+  }
+  if (!state.roomId) {
+    const r = await quiet("POST", "/rooms", { token: state.tokenAdmin, body: { name: "Sala Demo", capacity: 30, location: "Bloco A" } });
+    state.roomId = r.body.id;
+  }
+}
+
+async function novaReserva(token) {
+  const h = dataFutura();
+  const r = await quiet("POST", "/reservations", { token, body: { room_id: state.roomId, ...h, reason: "Reserva de demonstração" } });
+  return { id: r.body.id, ...h };
+}
+
+// ---------- cenários ----------
+const cenarios = [
+  { grupo: "Health", itens: [
+    ["Health check", 200, async () => req("Health check", "GET", "/health", {}, 200)] ] },
+  { grupo: "Auth", itens: [
+    ["Cadastro válido", 201, async () => { await preparar(); const e = "novo" + Date.now() + "@exemplo.com";
+      return req("Cadastro válido", "POST", "/register", { body: { name: "Novo Aluno", email: e, password: "senha123" } }, 201); }],
+    ["Cadastro com e-mail repetido", 409, async () => { await preparar();
+      return req("Cadastro com e-mail repetido", "POST", "/register", { body: { name: "Aluno Demo", email: state.userEmail, password: state.userPassword } }, 409); }],
+    ["Cadastro com senha curta", 422, async () =>
+      req("Cadastro com senha curta", "POST", "/register", { body: { name: "Aluno", email: "x" + Date.now() + "@exemplo.com", password: "123" } }, 422)],
+    ["Login válido", 200, async () => { await preparar();
+      return req("Login válido", "POST", "/login", { body: { email: state.userEmail, password: state.userPassword } }, 200); }],
+    ["Login com senha errada", 401, async () => { await preparar();
+      return req("Login com senha errada", "POST", "/login", { body: { email: state.userEmail, password: "senha-errada" } }, 401); }],
+  ] },
+  { grupo: "Salas", itens: [
+    ["Listar salas", 200, async () => req("Listar salas", "GET", "/rooms?page=1&size=5", {}, 200)],
+    ["Buscar sala por id", 200, async () => { await preparar(); return req("Buscar sala por id", "GET", "/rooms/" + state.roomId, {}, 200); }],
+    ["Buscar sala inexistente", 404, async () => req("Buscar sala inexistente", "GET", "/rooms/999999", {}, 404)],
+    ["Criar sala (admin)", 201, async () => { await preparar();
+      return req("Criar sala (admin)", "POST", "/rooms", { token: state.tokenAdmin, body: { name: "Lab " + Date.now() % 1000, capacity: 25, location: "Bloco B" } }, 201); }],
+    ["Criar sala sem token", 401, async () =>
+      req("Criar sala sem token", "POST", "/rooms", { body: { name: "Sala X", capacity: 10, location: "Bloco C" } }, 401)],
+    ["Criar sala como usuário comum", 403, async () => { await preparar();
+      return req("Criar sala como usuário comum", "POST", "/rooms", { token: state.tokenUser, body: { name: "Sala X", capacity: 10, location: "Bloco C" } }, 403); }],
+    ["Criar sala com capacidade inválida", 422, async () => { await preparar();
+      return req("Criar sala com capacidade inválida", "POST", "/rooms", { token: state.tokenAdmin, body: { name: "Sala X", capacity: 0, location: "Bloco C" } }, 422); }],
+  ] },
+  { grupo: "Reservas", itens: [
+    ["Criar reserva", 201, async () => { await preparar(); const h = dataFutura();
+      return req("Criar reserva", "POST", "/reservations", { token: state.tokenUser, body: { room_id: state.roomId, ...h, reason: "Aula de revisão" } }, 201); }],
+    ["Reserva conflitante", 409, async () => { await preparar(); const r = await novaReserva(state.tokenUser);
+      return req("Reserva conflitante", "POST", "/reservations", { token: state.tokenUser, body: { room_id: state.roomId, start: r.start, end: r.end, reason: "Mesmo horário" } }, 409); }],
+    ["Reserva no passado", 422, async () => { await preparar();
+      return req("Reserva no passado", "POST", "/reservations", { token: state.tokenUser, body: { room_id: state.roomId, start: "2020-01-01T10:00:00", end: "2020-01-01T11:00:00", reason: "Passado" } }, 422); }],
+    ["Fim antes do início", 422, async () => { await preparar(); const h = dataFutura();
+      return req("Fim antes do início", "POST", "/reservations", { token: state.tokenUser, body: { room_id: state.roomId, start: h.end, end: h.start, reason: "Datas invertidas" } }, 422); }],
+    ["Reserva em sala inexistente", 404, async () => { await preparar(); const h = dataFutura();
+      return req("Reserva em sala inexistente", "POST", "/reservations", { token: state.tokenUser, body: { room_id: 999999, ...h, reason: "Sala inexistente" } }, 404); }],
+    ["Reserva sem token", 401, async () => { await preparar(); const h = dataFutura();
+      return req("Reserva sem token", "POST", "/reservations", { body: { room_id: state.roomId, ...h, reason: "Sem login" } }, 401); }],
+    ["Listar minhas reservas", 200, async () => { await preparar();
+      return req("Listar minhas reservas", "GET", "/reservations/me?page=1&size=5", { token: state.tokenUser }, 200); }],
+  ] },
+  { grupo: "Cancelamento", itens: [
+    ["Cancelar a própria reserva", 204, async () => { await preparar(); const r = await novaReserva(state.tokenUser);
+      return req("Cancelar a própria reserva", "DELETE", "/reservations/" + r.id, { token: state.tokenUser }, 204); }],
+    ["Cancelar reserva de outro usuário", 403, async () => { await preparar(); const r = await novaReserva(state.tokenAdmin);
+      return req("Cancelar reserva de outro usuário", "DELETE", "/reservations/" + r.id, { token: state.tokenUser }, 403); }],
+    ["Admin cancela reserva de qualquer usuário", 204, async () => { await preparar(); const r = await novaReserva(state.tokenUser);
+      return req("Admin cancela reserva de qualquer usuário", "DELETE", "/reservations/" + r.id, { token: state.tokenAdmin }, 204); }],
+    ["Cancelar reserva inexistente", 404, async () => { await preparar();
+      return req("Cancelar reserva inexistente", "DELETE", "/reservations/999999", { token: state.tokenUser }, 404); }],
+  ] },
+];
+
+// ---------- interface ----------
+const menu = document.getElementById("menu");
+const botoes = [];
+
+(function montarMenu() {
+  const conta = document.createElement("div");
+  conta.innerHTML = '<h2>Admin (criado pelo seed)</h2>' +
+    '<label>E-mail<input id="adminEmail"></label><label>Senha<input id="adminPassword"></label>';
+  menu.append(conta);
+  conta.querySelector("#adminEmail").value = state.adminEmail;
+  conta.querySelector("#adminPassword").value = state.adminPassword;
+  conta.querySelector("#adminEmail").oninput = e => { state.adminEmail = e.target.value; state.tokenAdmin = null; };
+  conta.querySelector("#adminPassword").oninput = e => { state.adminPassword = e.target.value; state.tokenAdmin = null; };
+
+  for (const g of cenarios) {
+    const h = document.createElement("h2"); h.textContent = g.grupo; menu.append(h);
+    for (const [nome, status, fn] of g.itens) {
+      const b = document.createElement("button");
+      b.innerHTML = "<span></span><span class='tag'>" + status + "</span>";
+      b.firstChild.textContent = nome;
+      b.onclick = () => executar(b, fn);
+      menu.append(b); botoes.push({ b, fn, nome });
+    }
+  }
+})();
+
+function erro(msg) {
+  const log = document.getElementById("log");
+  const vazio = log.querySelector(".empty"); if (vazio) vazio.remove();
+  const el = document.createElement("div"); el.className = "entry s5";
+  el.textContent = "⚠ " + msg; log.prepend(el);
+}
+
+async function executar(b, fn) {
+  b.disabled = true;
+  try { return await fn(); } catch (e) { erro(e.message); return { passou: false }; } finally { b.disabled = false; }
+}
+
+document.getElementById("clear").onclick = () => {
+  document.getElementById("log").innerHTML = '<div class="empty">Clique em um botão ao lado para ver a requisição e a resposta.</div>';
+  document.getElementById("summary").textContent = "";
+};
+
+document.getElementById("runAll").onclick = async function () {
+  this.disabled = true; let ok = 0;
+  for (const { b, fn } of botoes) {
+    const r = await executar(b, fn);
+    if (r && r.passou) ok++;
+    document.getElementById("summary").textContent = ok + " / " + botoes.length + " como esperado";
+    await new Promise(res => setTimeout(res, 250));
+  }
+  this.disabled = false;
+};
+</script>
+</body>
+</html>
